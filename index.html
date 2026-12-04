@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블러드 크레이트 풀이기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 게임 속 도구 — 간결하고 바로 쓰는
+   IDEA: 붉은 나무 상자를 끼워 넣는 석판 트레이
+   PICTURE: 10×10 보드 그 자체가 그림, 결과는 색 상자
+   COLOUR and TYPE: 짙은 와인 바탕, 석판 회색, 핏빛 강조 / Noto Sans KR
+   LAYOUT: 보드 왼쪽 크게, 조각 개수 오른쪽, 600px 이하 세로 */
+:root{color-scheme:light dark;--bg:light-dark(#f4ece9,#1a0e12);--panel:light-dark(#fffaf8,#26151b);--ink:light-dark(#2a1418,#f3e6e8);--mute:light-dark(#7a5b61,#b79aa0);--line:light-dark(#e2cfd1,#3e2530);--slot:light-dark(#d9d2cc,#3a2b30);--on:light-dark(#8f8378,#8c7d74);--accent:#c1121f;--accent2:light-dark(#8a0c16,#ff5a66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 6px;font-weight:800;text-wrap:balance}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,40px) max(4vw,14px)}
+.lead{color:var(--mute);margin:0 0 20px;max-width:68ch}
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.board{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(10,minmax(0,1fr));gap:3px;touch-action:none;user-select:none;-webkit-user-select:none;aspect-ratio:1;width:100%;max-width:560px}
+.c{border-radius:5px;background:var(--slot);display:grid;place-items:center;font-size:clamp(10px,1.8vw,14px);font-weight:800;color:#1b0a0d;position:relative;transition:background .12s}
+.c.on{background:var(--on);box-shadow:inset 0 -3px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,255,255,.18)}
+.c.p{border-radius:0;box-shadow:none}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:disabled{opacity:.5;cursor:default}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:44px;padding:0 14px;border:0;background:transparent;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stat{font-size:15px;color:var(--mute);margin-top:10px}
+.stat b{color:var(--ink)}
+</style>
+<div class="wrap">
+  <h1>블러드 크레이트 풀이기</h1>
+  <p class="lead">보드를 그리고 블록 개수를 넣은 뒤 풀기를 누르세요. 칸을 누르거나 끌어서 보드를 만들고, 블록은 회전만 해서 모든 칸을 정확히 한 번씩 덮는 배치를 찾습니다.</p>
+  <div class="main">
+    <section class="card">
+      <div class="board" id="board" aria-label="10×10 보드"></div>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="그리기 모드">
+          <button id="mAdd" aria-pressed="true">칸 추가</button>
+          <button id="mDel" aria-pressed="false">칸 지우기</button>
+        </div>
+        <button class="btn" id="pRect">4×8</button>
+        <button class="btn" id="pCross">십자형</button>
+        <button class="btn" id="pClear">비우기</button>
+      </div>
+      <div class="stat" id="stat"></div>
+    </section>
+<style>
+.pieces{display:grid;gap:6px}
+.pc{display:grid;grid-template-columns:64px 1.5em 1fr auto;align-items:center;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}
+.pc:last-child{border-bottom:0}
+.pc svg{width:64px;height:34px}
+.pc .nm{font-weight:800;font-size:18px}
+.pc .hint{color:var(--mute);font-size:13px}
+.step{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.step button{width:44px;height:44px;border:0;background:transparent;color:var(--ink);font-size:20px}
+.step input{width:44px;height:44px;border:0;text-align:center;font:600 16px "Noto Sans KR",sans-serif;background:transparent;color:var(--ink);-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{-webkit-appearance:none}
+.opt{display:flex;gap:10px;align-items:center;margin:14px 0 4px;min-height:44px}
+.opt input{width:20px;height:20px;accent-color:var(--accent)}
+.msg{margin-top:12px;padding:12px 14px;border-radius:10px;background:light-dark(#fbe9eb,#361a22);min-height:48px}
+.msg.err{border-left:4px solid var(--accent)}
+.foot{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+</style>
+    <section class="card">
+      <div class="pieces" id="pieces"></div>
+      <label class="opt"><input type="checkbox" id="mirror"> 뒤집기 허용 (L↔J, S↔Z를 같은 블록으로 취급)</label>
+      <div class="tools">
+        <button class="btn pri" id="solve">풀기</button>
+        <button class="btn" id="stop" disabled>중지</button>
+        <button class="btn" id="clearRes">결과 지우기</button>
+      </div>
+      <div class="msg" id="msg" role="status">보드와 블록을 입력하세요.</div>
+      <div class="nav" id="nav" hidden>
+        <button class="btn" id="prev">이전 해</button>
+        <span id="idx"></span>
+        <button class="btn" id="next">다음 해</button>
+        <button class="btn" id="copy">텍스트로 복사</button>
+      </div>
+    </section>
+  </div>
+  <footer class="foot">제작: crapas-헬스크림 · 퍼블릭 도메인(The Unlicense)</footer>
+</div>
+<script>
+{
+const N=10;
+const PIECES={I:[[0,0],[1,0],[2,0],[3,0]],O:[[0,0],[1,0],[0,1],[1,1]],T:[[1,0],[0,1],[1,1],[2,1]],
+  S:[[1,0],[2,0],[0,1],[1,1]],Z:[[0,0],[1,0],[1,1],[2,1]],L:[[2,0],[0,1],[1,1],[2,1]],J:[[0,0],[0,1],[1,1],[2,1]]};
+const HINT={I:'일자',O:'정사각',T:'가운데 위',S:'오른쪽 위로',Z:'왼쪽 위로',L:'오른쪽 끝 위',J:'왼쪽 끝 위'};
+const ORDER=['I','O','T','S','Z','L','J'];
+const TC={I:'#4cc9f0',O:'#ffd60a',T:'#b388ff',S:'#6fdc6f',Z:'#ff6b6b',L:'#ffa040',J:'#6b95ff'};
+const $=id=>document.getElementById(id);
+let board=new Set(),counts={I:0,O:0,T:0,S:0,Z:0,L:0,J:0},sols=[],cur=0,worker=null,addMode=true;
+const key=(x,y)=>x+','+y;
+
+function load(){try{const s=JSON.parse(localStorage.getItem('bcs')||'null');if(s){board=new Set(s.b);Object.assign(counts,s.c);$('mirror').checked=!!s.m}}catch(e){}}
+function save(){try{localStorage.setItem('bcs',JSON.stringify({b:[...board],c:counts,m:$('mirror').checked}))}catch(e){}}
+
+/* 보드 */
+const bd=$('board');
+bd.innerHTML=Array.from({length:N*N},(_,i)=>`<div class="c" data-x="${i%N}" data-y="${Math.floor(i/N)}"></div>`).join('');
+const cells=[...bd.children];
+let drawing=false;
+function paint(el){if(!el||!el.dataset||el.dataset.x===undefined)return;const k=key(el.dataset.x,el.dataset.y);
+  const had=board.has(k);if(addMode&&!had)board.add(k);else if(!addMode&&had)board.delete(k);else return;
+  resetSols();render()}
+bd.addEventListener('pointerdown',e=>{drawing=true;paint(e.target.closest('.c'))});
+window.addEventListener('pointermove',e=>{if(drawing)paint(document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.c'))});
+window.addEventListener('pointerup',()=>{drawing=false});
+bd.addEventListener('contextmenu',e=>e.preventDefault());
+function setMode(a){addMode=a;$('mAdd').setAttribute('aria-pressed',a);$('mDel').setAttribute('aria-pressed',!a)}
+$('mAdd').onclick=()=>setMode(true);$('mDel').onclick=()=>setMode(false);
+function preset(f){board=new Set();for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(f(x,y))board.add(key(x,y));resetSols();render()}
+$('pRect').onclick=()=>preset((x,y)=>x<8&&y<4);
+$('pCross').onclick=()=>preset((x,y)=>x<8&&y<8&&!((x<2||x>5)&&(y<2||y>5)));
+$('pClear').onclick=()=>preset(()=>false);
+
+function render(){
+  const sol=sols[cur],own={};
+  if(sol)sol.forEach((p,i)=>p.cells.forEach(([x,y])=>own[key(x,y)]=i));
+  const lab={};
+  if(sol)sol.forEach((p,i)=>{const cx=p.cells.reduce((a,c)=>a+c[0],0)/4,cy=p.cells.reduce((a,c)=>a+c[1],0)/4;
+    const c=p.cells.reduce((b,c)=>((c[0]-cx)**2+(c[1]-cy)**2)<((b[0]-cx)**2+(b[1]-cy)**2)?c:b);lab[key(c[0],c[1])]=1});
+  const num=i=>sol.slice(0,i+1).filter(p=>p.k===sol[i].k).length;
+  cells.forEach(el=>{const x=+el.dataset.x,y=+el.dataset.y,k=key(x,y),i=own[k];
+    el.className='c'+(board.has(k)?' on':'');el.textContent='';el.style.background='';el.style.borderStyle='';
+    if(i!==undefined){el.className='c p';el.style.background=TC[sol[i].k];el.textContent=lab[k]?sol[i].k+num(i):'';
+      const b=(dx,dy)=>own[key(x+dx,y+dy)]===i?'0':'3px';
+      el.style.border='solid rgba(20,5,8,.85)';el.style.borderWidth=`${b(0,-1)} ${b(1,0)} ${b(0,1)} ${b(-1,0)}`}else el.style.border='';
+  });
+  const nc=board.size,np=4*ORDER.reduce((a,k)=>a+counts[k],0);
+  $('stat').innerHTML=`보드 <b>${nc}</b>칸 · 블록 합계 <b>${np}</b>칸 `+(nc&&nc===np?'✓':nc?'— 두 값이 같아야 합니다':'');
+  $('nav').hidden=!sols.length;
+  $('idx').textContent=sols.length?`${cur+1} / ${sols.length}${worker?'…':''}`:'';
+  save();
+}
+
+/* 블록 개수 */
+$('pieces').innerHTML=ORDER.map(k=>{const s=PIECES[k],w=Math.max(...s.map(p=>p[0]))+1,h=Math.max(...s.map(p=>p[1]))+1,u=14,ox=(64-w*u)/2,oy=(34-h*u)/2;
+  return `<div class="pc"><svg viewBox="0 0 64 34" aria-hidden="true">${s.map(([x,y])=>`<rect x="${ox+x*u+.5}" y="${oy+y*u+.5}" width="${u-1}" height="${u-1}" rx="2" fill="${TC[k]}"/>`).join('')}</svg>
+  <span class="nm">${k}</span><span class="hint">${HINT[k]}</span>
+  <span class="step"><button data-k="${k}" data-d="-1" aria-label="${k} 줄이기">−</button><input id="n${k}" inputmode="numeric" aria-label="${k} 개수"><button data-k="${k}" data-d="1" aria-label="${k} 늘리기">+</button></span></div>`}).join('');
+function syncCounts(){ORDER.forEach(k=>$('n'+k).value=counts[k])}
+$('pieces').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;counts[k]=Math.max(0,Math.min(30,counts[k]+ +b.dataset.d));syncCounts();resetSols();render()});
+$('pieces').addEventListener('input',e=>{const k=e.target.id.slice(1);if(!counts.hasOwnProperty(k))return;counts[k]=Math.max(0,Math.min(30,parseInt(e.target.value)||0));resetSols();render()});
+$('mirror').onchange=()=>{resetSols();render()};
+
+/* 풀이 (Web Worker) */
+const WORKER=`
+const P=${JSON.stringify(PIECES)};
+function norm(c){const mx=Math.min(...c.map(p=>p[0])),my=Math.min(...c.map(p=>p[1]));return c.map(([x,y])=>[x-mx,y-my]).sort((a,b)=>a[1]-b[1]||a[0]-b[0])}
+function orients(s,m){const out=new Map();for(const v of m?[s,s.map(([x,y])=>[-x,y])]:[s]){let c=v;for(let i=0;i<4;i++){const n=norm(c);out.set(JSON.stringify(n),n);c=c.map(([x,y])=>[-y,x])}}return [...out.values()]}
+onmessage=e=>{
+  const {cells,counts,mirror,max}=e.data;const id=new Map();cells.forEach((c,i)=>id.set(c[0]+','+c[1],i));
+  const n=cells.length,cover=Array.from({length:n},()=>[]),pl=[];const seen=new Set();
+  for(const k in counts){if(!counts[k])continue;for(const o of orients(P[k],mirror))for(const [bx,by] of cells){
+    const ids=o.map(([x,y])=>id.get((bx+x-o[0][0])+','+(by+y-o[0][1])));if(ids.some(v=>v===undefined))continue;
+    const sig=k+':'+[...ids].sort((a,b)=>a-b).join(',');if(seen.has(sig))continue;seen.add(sig);
+    const p={k,ids};pl.push(p);ids.forEach(i=>cover[i].push(p))}}
+  const filled=new Uint8Array(n),rem={...counts},stack=[];let found=0,steps=0;
+  const nb=cells.map(([x,y])=>[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>id.get((x+dx)+','+(y+dy))).filter(v=>v!==undefined));
+  function regionsOk(){const vis=new Uint8Array(n);for(let s=0;s<n;s++){if(filled[s]||vis[s])continue;let sz=0;const st=[s];vis[s]=1;
+    while(st.length){const c=st.pop();sz++;for(const m of nb[c])if(!filled[m]&&!vis[m]){vis[m]=1;st.push(m)}}if(sz%4)return false}return true}
+  function rec(){
+    if(++steps%200000===0)postMessage({type:'progress',steps});
+    let best=-1,bo=null;
+    for(let c=0;c<n;c++){if(filled[c])continue;const o=cover[c].filter(p=>rem[p.k]>0&&p.ids.every(i=>!filled[i]));
+      if(!bo||o.length<bo.length){best=c;bo=o;if(!o.length)return false}}
+    if(best<0){found++;postMessage({type:'sol',sol:stack.map(p=>({k:p.k,cells:p.ids.map(i=>cells[i])}))});return found>=max}
+    for(const p of bo){rem[p.k]--;p.ids.forEach(i=>filled[i]=1);stack.push(p);
+      if(regionsOk()&&rec())return true;
+      stack.pop();p.ids.forEach(i=>filled[i]=0);rem[p.k]++}
+    return false}
+  rec();postMessage({type:'done',found});
+}`;
+const workerURL=URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'}));
+
+function check(){
+  const nc=board.size,np=4*ORDER.reduce((a,k)=>a+counts[k],0);
+  if(!nc)return '보드에 칸이 없습니다.';
+  if(nc!==np)return `보드는 ${nc}칸, 블록은 합계 ${np}칸입니다. 두 값이 같아야 합니다.`;
+  let black=0;board.forEach(k=>{const[x,y]=k.split(',').map(Number);if((x+y)%2===0)black++});
+  const d=Math.abs(2*black-nc),t=counts.T;
+  if(d%2||d>2*t||(t-d/2)%2)return `체스판 색칠 검사로 불가능합니다. 검은 칸과 흰 칸의 차이가 ${d}인데, T 블록 ${t}개로는 맞출 수 없습니다(T만 한쪽 색을 3칸 덮습니다).`;
+  return null}
+function msg(t,err){$('msg').textContent=t;$('msg').className='msg'+(err?' err':'')}
+function stopWorker(){if(worker){worker.terminate();worker=null}$('solve').disabled=false;$('stop').disabled=true}
+function resetSols(){stopWorker();sols=[];cur=0}
+
+$('solve').onclick=()=>{
+  resetSols();render();const err=check();if(err){msg(err,true);return}
+  msg('탐색 중…');$('solve').disabled=true;$('stop').disabled=false;
+  worker=new Worker(workerURL);const cellsArr=[...board].map(k=>k.split(',').map(Number));
+  worker.onmessage=e=>{const d=e.data;
+    if(d.type==='sol'){sols.push(d.sol);if(sols.length===1){cur=0;msg('해를 찾았습니다. 다른 해도 계속 찾는 중입니다(최대 50개).')}render()}
+    else if(d.type==='progress'&&!sols.length)msg(`탐색 중… ${(d.steps/1e6).toFixed(1)}백만 단계`);
+    else if(d.type==='done'){stopWorker();msg(sols.length?`해 ${sols.length}개를 찾았습니다${sols.length>=50?'(50개에서 멈춤)':''}. 블록은 ${$('mirror').checked?'회전·뒤집기':'회전만'} 했습니다.`:'해가 없습니다. 블록 모양·개수나 보드를 다시 확인해 보세요.',!sols.length);render()}};
+  worker.postMessage({cells:cellsArr,counts:{...counts},mirror:$('mirror').checked,max:50});
+};
+$('stop').onclick=()=>{stopWorker();msg(sols.length?`중지했습니다. 지금까지 해 ${sols.length}개.`:'탐색을 중지했습니다.');render()};
+$('clearRes').onclick=()=>{resetSols();msg('보드와 블록을 입력하세요.');render()};
+$('prev').onclick=()=>{if(sols.length){cur=(cur-1+sols.length)%sols.length;render()}};
+$('next').onclick=()=>{if(sols.length){cur=(cur+1)%sols.length;render()}};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()});
+$('copy').onclick=async()=>{const sol=sols[cur];if(!sol)return;const own={};
+  sol.forEach((p,i)=>{const n=sol.slice(0,i+1).filter(q=>q.k===p.k).length;p.cells.forEach(([x,y])=>own[key(x,y)]=p.k+n)});
+  const xs=[...board].map(k=>k.split(',').map(Number)),x0=Math.min(...xs.map(p=>p[0])),x1=Math.max(...xs.map(p=>p[0])),y0=Math.min(...xs.map(p=>p[1])),y1=Math.max(...xs.map(p=>p[1]));
+  let t='';for(let y=y0;y<=y1;y++){let r=[];for(let x=x0;x<=x1;x++)r.push(own[key(x,y)]||'..');t+=r.join(' ')+'\n'}
+  try{await navigator.clipboard.writeText(t);msg('결과를 텍스트로 복사했습니다.')}catch(e){msg('복사가 막혀 있습니다. 화면을 캡처해서 공유해 주세요.',true)}};
+
+load();syncCounts();render();
+}
+</script>
+</body>
+</html>
